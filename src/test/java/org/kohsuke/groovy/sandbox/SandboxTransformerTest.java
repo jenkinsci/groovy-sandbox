@@ -445,6 +445,26 @@ public class SandboxTransformerTest {
                 "System:getProperties()");
     }
 
+    @Issue("130")
+    @Test public void defaultParameterMethodCallsTheMethodWhenAParameterHasTheSameName() throws Exception {
+        assertEvaluate(
+                "String tag(String tag, boolean strict = false) { tag + ':' + strict }\n" +
+                "tag('v1')",
+                "v1:false");
+    }
+
+    @Issue("130")
+    @Test public void sandboxInterceptsDefaultParameterMethodCalls() throws Exception {
+        assertIntercept(
+                "String tag(String name, boolean strict = false) { name + ':' + strict }\n" +
+                "tag('v1')",
+                "v1:false",
+                "Script1.tag(String)",
+                "Script1.tag(String,Boolean)",
+                "String.plus(String)",
+                "String.plus(Boolean)");
+    }
+
     @Issue("SECURITY-1754")
     @Test public void interceptThisConstructorCalls() throws Exception {
         assertIntercept(

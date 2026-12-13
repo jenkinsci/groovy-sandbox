@@ -13,6 +13,7 @@ import org.codehaus.groovy.ast.ClassHelper;
 import org.codehaus.groovy.ast.ClassNode;
 import org.codehaus.groovy.ast.ConstructorNode;
 import org.codehaus.groovy.ast.FieldNode;
+import org.codehaus.groovy.ast.CodeVisitorSupport;
 import org.codehaus.groovy.ast.MethodNode;
 import org.codehaus.groovy.ast.Parameter;
 import org.codehaus.groovy.ast.VariableScope;
@@ -1024,12 +1025,38 @@ public class SandboxTransformer extends CompilationCustomizer {
             if (node.isInterface()) {
                 return;
             }
+            List<MethodNode> declaredMethods = new ArrayList<>(node.getMethods());
             super.addDefaultParameterMethods(node);
             super.addDefaultParameterConstructors(node);
             super.addDefaultConstructor(node);
+            markGeneratedCallsAsExplicitThis(node, declaredMethods);
             // addDefaultParameterMethods introduces VariablesExpressions with a null getAccessedVariable(), so we
             // rerun VariableScopeVisitor to prevent issues when this is used by groovy-cps.
             new VariableScopeVisitor(source).visitClass(node);
+        }
+
+        /**
+         * The methods that addDefaultParameterMethods generates call the full method as {@code name(args)} with an
+         * implicit {@code this}. VariableScopeVisitor turns such a call into {@code name.call(args)} when a variable
+         * called {@code name} is in scope, which is the case when a parameter has the same name as the method. Plain
+         * Groovy generates these methods after scoping, so mark the calls as explicit {@code this.name(args)} calls
+         * before VariableScopeVisitor revisits them.
+         */
+        private static void markGeneratedCallsAsExplicitThis(ClassNode node, List<MethodNode> declaredMethods) {
+            CodeVisitorSupport visitor = new CodeVisitorSupport() {
+                @Override
+                public void visitMethodCallExpression(MethodCallExpression call) {
+                    if (call.isImplicitThis() && call.getMethodTarget() != null) {
+                        call.setImplicitThis(false);
+                    }
+                    super.visitMethodCallExpression(call);
+                }
+            };
+            for (MethodNode method : node.getMethods()) {
+                if (!declaredMethods.contains(method) && method.getCode() != null) {
+                    method.getCode().visit(visitor);
+                }
+            }
         }
     }
 
